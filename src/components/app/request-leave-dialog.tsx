@@ -255,10 +255,9 @@ export function RequestLeaveDialog({
                               : ""
                           }
                           onChange={(e) => {
-                            const newDate = e.target.value
-                              ? new Date(e.target.value)
-                              : undefined;
-                            field.onChange({ ...field.value, from: newDate });
+                            if (!e.target.value) { field.onChange({ ...field.value, from: undefined }); return; }
+                            const [y, m, d] = e.target.value.split("-").map(Number);
+                            field.onChange({ ...field.value, from: new Date(y, m - 1, d) });
                           }}
                         />
                         <Input
@@ -270,19 +269,18 @@ export function RequestLeaveDialog({
                               : ""
                           }
                           onChange={(e) => {
-                            const newDate = e.target.value
-                              ? new Date(e.target.value)
-                              : undefined;
-                            field.onChange({ ...field.value, to: newDate });
+                            if (!e.target.value) { field.onChange({ ...field.value, to: undefined }); return; }
+                            const [y, m, d] = e.target.value.split("-").map(Number);
+                            field.onChange({ ...field.value, to: new Date(y, m - 1, d) });
                           }}
                         />
-                        <Popover>
+                        <Popover modal={false}>
                           <PopoverTrigger asChild>
-                            <Button variant="outline" size="icon">
+                            <Button variant="outline" size="icon" type="button">
                               <CalendarIcon className="h-4 w-4" />
                             </Button>
                           </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0" align="end">
+                          <PopoverContent className="w-auto p-0" align="end" style={{ zIndex: 9999 }}>
                             <Calendar
                               initialFocus
                               mode="range"
