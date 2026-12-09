@@ -39,6 +39,20 @@ import {
   Check,
 } from "lucide-react";
 
+// Parses a JSON response; if the server/proxy returned HTML or plain text
+// (e.g. a 404/502 page), returns a readable error instead of throwing.
+async function readJsonSafe(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {
+      success: false,
+      message: `Server returned an unexpected response (HTTP ${res.status}). The login service may be unavailable or misrouted; please contact your administrator.`,
+    };
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [emailOrId, setEmailOrId] = useState("");
@@ -70,7 +84,7 @@ export default function LoginPage() {
         body: JSON.stringify({ emailOrId, password }),
       });
 
-      const data = await res.json();
+      const data = await readJsonSafe(res);
 
       if (!res.ok || !data.success) {
         setError(
@@ -105,7 +119,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email: resetEmail }),
       });
 
-      const data = await res.json();
+      const data = await readJsonSafe(res);
       setResetResult({
         success: data.success,
         message: data.message,
