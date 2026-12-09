@@ -264,7 +264,7 @@ export function CreateHolidayDialog() {
                     <div className="flex flex-col text-left">
                       <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                         {selectedDate
-                          ? formatLocalDate(selectedDate, "EEEE, MMMM d, yyyy")
+                          ? format(selectedDate, "EEEE, MMMM d, yyyy")
                           : "Select holiday date"}
                       </span>
                       {selectedDate && (
@@ -364,7 +364,7 @@ export function CreateHolidayDialog() {
               <input
                 type="hidden"
                 name="date"
-                value={formatLocalDate(selectedDate, "yyyy-MM-dd")}
+                value={format(selectedDate, "yyyy-MM-dd")}
               />
             )}
 

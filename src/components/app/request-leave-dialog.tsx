@@ -298,14 +298,14 @@ export function RequestLeaveDialog({
                       <input
                         type="hidden"
                         name="dates.from"
-                        value={field.value.from.toISOString()}
+                        value={format(field.value.from, "yyyy-MM-dd")}
                       />
                     )}
                     {field.value?.to && isValid(field.value.to) && (
                       <input
                         type="hidden"
                         name="dates.to"
-                        value={field.value.to.toISOString()}
+                        value={format(field.value.to, "yyyy-MM-dd")}
                       />
                     )}
                   </FormItem>
