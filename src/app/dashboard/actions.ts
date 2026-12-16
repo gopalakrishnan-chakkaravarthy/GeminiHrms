@@ -17,7 +17,6 @@ import {
   eachDayOfInterval,
   isSameDay,
 } from "date-fns";
-import { unstable_noStore as noStore } from "next/cache";
 import nodemailer from "nodemailer";
 const enableAIFeatures = process.env.NEXT_PUBLIC_ENABLE_AI_FEATURES === "true";
 
@@ -314,8 +313,10 @@ export async function withdrawLeaveRequestAction(
   }
 }
 
-export async function runCarryForwardLogicForUser(userId: string) {
-  noStore();
+export async function runCarryForwardLogicAction() {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) return;
+
   if (!db) {
     console.warn("Database not configured, skipping carry forward logic.");
     return;
@@ -432,9 +433,11 @@ export async function runCarryForwardLogicForUser(userId: string) {
     }
 
     await client.query("COMMIT");
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/admin");
-    revalidatePath("/dashboard/manager");
+    if (employeesRes.rows.length > 0) {
+      revalidatePath("/dashboard");
+      revalidatePath("/dashboard/admin");
+      revalidatePath("/dashboard/manager");
+    }
 
     if (totalCarryForwarded > 0) {
       try {
