@@ -193,9 +193,11 @@ export function CreateHolidayDialog() {
                   <SelectItem value={currentCalendarYear.toString()}>
                     FY {currentCalendarYear} (Current Fiscal Year)
                   </SelectItem>
-                  <SelectItem value={(currentCalendarYear + 1).toString()}>
-                    FY {currentCalendarYear + 1} (Upcoming Fiscal Year)
-                  </SelectItem>
+                  {Array.from({ length: 5 }, (_, index) => currentCalendarYear + index + 1).map((year) => (
+                    <SelectItem key={year} value={year.toString()}>
+                      FY {year} ({year === currentCalendarYear + 1 ? "Upcoming" : "Future"} Fiscal Year)
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

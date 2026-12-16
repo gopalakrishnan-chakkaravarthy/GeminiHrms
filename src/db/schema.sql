@@ -82,8 +82,9 @@ CREATE TABLE IF NOT EXISTS leave_balances (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     employee_id VARCHAR(255) NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
     leave_type_id UUID NOT NULL REFERENCES leave_types(id) ON DELETE CASCADE,
-    balance INT NOT NULL,
-    UNIQUE(employee_id, leave_type_id)
+    balance NUMERIC(12,2) NOT NULL,
+    year INT NOT NULL DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT,
+    CONSTRAINT leave_balances_employee_type_year_key UNIQUE(employee_id, leave_type_id, year)
 );
 
 -- Leave Requests Table

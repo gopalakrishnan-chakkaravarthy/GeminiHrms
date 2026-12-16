@@ -322,67 +322,147 @@ export async function runCarryForwardLogicForUser(userId: string) {
   }
 
   const currentYear = new Date().getFullYear();
+  const previousYear = currentYear - 1;
 
+  const { ensureLeaveBalanceYearSchema } = await import("@/lib/data");
+  await ensureLeaveBalanceYearSchema();
   const client = await db.connect();
+  let totalCarryForwarded = 0;
+  let employeesWithCarryForward = 0;
+  const carryForwardByType = new Map<string, number>();
   try {
     await client.query("BEGIN");
 
-    const employeeRes = await client.query(
-      "SELECT last_carry_forward_year FROM employees WHERE id = $1",
-      [userId],
+    // Process every employee once per year so a single dashboard visit can
+    // complete the rollover for the whole organization.
+    const employeesRes = await client.query(
+      `SELECT id FROM employees
+       WHERE COALESCE(last_carry_forward_year, 0) < $1
+       ORDER BY id
+       FOR UPDATE`,
+      [currentYear],
     );
 
-    if (employeeRes.rows.length === 0) {
-      await client.query("ROLLBACK");
-      return;
-    }
-
-    const lastCarryForwardYear = employeeRes.rows[0].last_carry_forward_year;
-
-    if (lastCarryForwardYear && lastCarryForwardYear >= currentYear) {
-      await client.query("ROLLBACK");
-      return;
-    }
-
-    const policiesRes = await client.query(
-      "SELECT leave_type_id, max_days FROM carry_forward_policies",
-    );
-    const policies = policiesRes.rows;
-
-    if (policies.length === 0) {
-      await client.query("ROLLBACK");
-      return;
-    }
-
-    for (const policy of policies) {
-      const leaveTypeId = policy.leave_type_id;
-      const maxDaysToCarry = policy.max_days;
-
-      const balanceRes = await client.query(
-        "SELECT balance FROM leave_balances WHERE employee_id = $1 AND leave_type_id = $2",
-        [userId, leaveTypeId],
+    for (const employee of employeesRes.rows) {
+      let employeeCarryForwarded = 0;
+      const balancesRes = await client.query(
+        `SELECT
+           lt.id AS leave_type_id,
+           lt.name AS leave_type_name,
+           previous_balance.balance AS prior_allocated,
+           COALESCE(previous_used.days, 0) AS prior_used,
+           current_balance.balance AS current_allocated,
+           COALESCE(lp.days_allowed, 0) AS current_policy_allocation,
+           CASE
+             WHEN LOWER(BTRIM(lt.name)) = 'casual leave'
+               THEN LEAST(COALESCE(cfp.max_days, 5), 5)
+             ELSE cfp.max_days
+           END AS max_carry_days
+         FROM leave_types lt
+         LEFT JOIN leave_policies lp
+           ON lp.leave_type_id = lt.id AND lp.role_id = (
+             SELECT role_id FROM employees WHERE id = $1
+           )
+         LEFT JOIN carry_forward_policies cfp ON cfp.leave_type_id = lt.id
+         LEFT JOIN LATERAL (
+           SELECT balance FROM leave_balances
+           WHERE employee_id = $1 AND leave_type_id = lt.id AND year = $2
+           LIMIT 1
+         ) previous_balance ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT balance FROM leave_balances
+           WHERE employee_id = $1 AND leave_type_id = lt.id AND year = $3
+           LIMIT 1
+         ) current_balance ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT SUM(days) AS days FROM leave_requests
+           WHERE employee_id = $1 AND leave_type_id = lt.id
+             AND status = 'Approved'
+             AND EXTRACT(YEAR FROM start_date) = $2
+         ) previous_used ON TRUE
+         WHERE LOWER(BTRIM(lt.name)) = 'casual leave' OR cfp.leave_type_id IS NOT NULL`,
+        [employee.id, previousYear, currentYear],
       );
 
-      if (balanceRes.rows.length > 0) {
-        const currentBalance = parseFloat(balanceRes.rows[0].balance);
-        const carryForwardAmount = Math.min(currentBalance, maxDaysToCarry);
+      for (const row of balancesRes.rows) {
+        if (row.prior_allocated === null || row.prior_allocated === undefined) {
+          continue;
+        }
+        const priorRemaining = Math.max(
+          0,
+          Number(row.prior_allocated || 0) - Number(row.prior_used || 0),
+        );
+        const carryLimit = Math.max(0, Number(row.max_carry_days || 0));
+        const carryAmount = Math.min(priorRemaining, carryLimit);
+        if (carryAmount <= 0) continue;
 
-        if (carryForwardAmount > 0) {
+        employeeCarryForwarded += carryAmount;
+        totalCarryForwarded += carryAmount;
+        carryForwardByType.set(
+          row.leave_type_name,
+          (carryForwardByType.get(row.leave_type_name) || 0) + carryAmount,
+        );
+
+        if (row.current_allocated !== null && row.current_allocated !== undefined) {
           await client.query(
-            "UPDATE leave_balances SET balance = balance + $1 WHERE employee_id = $2 AND leave_type_id = $3",
-            [carryForwardAmount, userId, leaveTypeId],
+            `UPDATE leave_balances SET balance = balance + $1
+             WHERE employee_id = $2 AND leave_type_id = $3 AND year = $4`,
+            [carryAmount, employee.id, row.leave_type_id, currentYear],
+          );
+        } else {
+          await client.query(
+            `INSERT INTO leave_balances (employee_id, leave_type_id, balance, year)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (employee_id, leave_type_id, year) DO NOTHING`,
+            [
+              employee.id,
+              row.leave_type_id,
+              Number(row.current_policy_allocation || 0) + carryAmount,
+              currentYear,
+            ],
           );
         }
       }
-    }
 
-    await client.query(
-      "UPDATE employees SET last_carry_forward_year = $1 WHERE id = $2",
-      [currentYear, userId],
-    );
+      await client.query(
+        "UPDATE employees SET last_carry_forward_year = $1 WHERE id = $2",
+        [currentYear, employee.id],
+      );
+      if (employeeCarryForwarded > 0) employeesWithCarryForward += 1;
+    }
 
     await client.query("COMMIT");
     revalidatePath("/dashboard");
+    revalidatePath("/dashboard/admin");
+    revalidatePath("/dashboard/manager");
+
+    if (totalCarryForwarded > 0) {
+      try {
+        const recipients = await db.query(
+          `SELECT DISTINCT e.name, e.email
+           FROM employees e
+           JOIN roles r ON r.id = e.role_id
+           WHERE LOWER(BTRIM(r.name)) IN ('administrator', 'manager')
+             AND e.email IS NOT NULL AND BTRIM(e.email) <> ''`,
+        );
+        const typeSummary = Array.from(carryForwardByType.entries())
+          .map(([leaveType, days]) => `<li>${leaveType}: ${days.toFixed(2)} days</li>`)
+          .join("");
+        const emailBody = `<p>Annual leave carry-forward from ${previousYear} to ${currentYear} has completed.</p><p>${employeesWithCarryForward} employee(s) received a total of ${totalCarryForwarded.toFixed(2)} carried-forward days.</p><ul>${typeSummary}</ul>`;
+
+        await Promise.allSettled(
+          recipients.rows.map((recipient: { email: string }) =>
+            sendEmail(
+              recipient.email,
+              `Leave Carry-Forward Completed for ${currentYear}`,
+              emailBody,
+            ),
+          ),
+        );
+      } catch (notificationError) {
+        console.error("Carry-forward completed, but admin/manager notifications failed:", notificationError);
+      }
+    }
   } catch (error) {
     await client.query("ROLLBACK");
     console.error(

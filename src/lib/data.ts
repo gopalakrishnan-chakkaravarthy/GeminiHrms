@@ -371,15 +371,25 @@ export async function getLeaveBalances(
 
   noStore();
   try {
+    await ensureLeaveBalanceYearSchema();
+    const currentYear = new Date().getFullYear();
     const data = await db.query(
-      `SELECT lt.name as "leaveType", lp.days_allowed - COALESCE((SELECT SUM(days) FROM LEAVE_REQUESTS 
-        WHERE EMPLOYEE_ID = ee.id AND leave_type_id = lp.leave_type_id AND status = 'Approved' ), 0) as "balance" 
+      `SELECT lt.name as "leaveType",
+        GREATEST(0, COALESCE(lb.balance, lp.days_allowed, 0) - COALESCE((
+          SELECT SUM(lr.days) FROM leave_requests lr
+          WHERE lr.employee_id = ee.id
+            AND lr.leave_type_id = lp.leave_type_id
+            AND lr.status = 'Approved'
+            AND EXTRACT(YEAR FROM lr.start_date) = $2
+        ), 0)) as "balance"
       FROM leave_policies lp
       JOIN employees ee ON lp.role_id = ee.role_id
       JOIN leave_types lt ON lt.id = lp.leave_type_id
+      LEFT JOIN leave_balances lb
+        ON lb.employee_id = ee.id AND lb.leave_type_id = lp.leave_type_id AND lb.year = $2
       WHERE ee.id = $1
       `,
-      [userId],
+      [userId, currentYear],
     );
 
     const iconMap: { [key: string]: LeaveBalance["icon"] } = {
@@ -1295,6 +1305,23 @@ export type EmployeeYearlyLeaveBalance = {
   totalAvailable: number;
 };
 
+let leaveBalanceYearSchemaReady = false;
+
+export async function ensureLeaveBalanceYearSchema() {
+  if (!db || leaveBalanceYearSchemaReady) return;
+  await db.query(`
+    ALTER TABLE leave_balances ADD COLUMN IF NOT EXISTS year INT;
+    ALTER TABLE leave_balances ALTER COLUMN balance TYPE NUMERIC(12,2) USING balance::NUMERIC(12,2);
+    UPDATE leave_balances SET year = EXTRACT(YEAR FROM CURRENT_DATE)::INT WHERE year IS NULL;
+    ALTER TABLE leave_balances ALTER COLUMN year SET DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INT;
+    ALTER TABLE leave_balances ALTER COLUMN year SET NOT NULL;
+    ALTER TABLE leave_balances DROP CONSTRAINT IF EXISTS leave_balances_employee_id_leave_type_id_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS leave_balances_employee_type_year_key
+      ON leave_balances (employee_id, leave_type_id, year);
+  `);
+  leaveBalanceYearSchemaReady = true;
+}
+
 export async function getYearlyLeaveBalances(options?: {
   year?: number;
   employeeId?: string;
@@ -1388,6 +1415,7 @@ export async function getYearlyLeaveBalances(options?: {
 
   noStore();
   try {
+    await ensureLeaveBalanceYearSchema();
     let whereConditions: string[] = [];
     let queryParams: any[] = [targetYear];
 

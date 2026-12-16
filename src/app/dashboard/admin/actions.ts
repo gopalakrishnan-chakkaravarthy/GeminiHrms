@@ -125,6 +125,7 @@ export async function reviewLeaveRequestAction(
             SELECT 
                 lr.manager_id, 
                 lr.employee_id,
+                lr.status,
                 e.name as "employeeName",
                 e.email as "employeeEmail",
                 lt.name as "leaveType",
@@ -156,10 +157,20 @@ export async function reviewLeaveRequestAction(
       };
     }
 
-    await db.query(
-      "UPDATE leave_requests SET status = $1, rejection_reason = $2 WHERE id = $3",
+    if (requestInfo.status !== "Pending") {
+      return {
+        success: false,
+        message: `This request has already been ${String(requestInfo.status).toLowerCase()}.`,
+      };
+    }
+
+    const updateResult = await db.query(
+      "UPDATE leave_requests SET status = $1, rejection_reason = $2 WHERE id = $3 AND status = 'Pending'",
       [newStatus, newStatus === "Rejected" ? rejectionReason : null, requestId],
     );
+    if (!updateResult.rowCount) {
+      return { success: false, message: "This request has already been reviewed." };
+    }
 
     // Send email notification
     if (requestInfo.employeeEmail) {
@@ -209,6 +220,7 @@ export async function reviewLeaveRequestAction(
 
     revalidatePath("/dashboard/manager");
     revalidatePath("/dashboard/admin");
+    revalidatePath("/dashboard");
 
     return {
       success: true,
@@ -553,6 +565,48 @@ export async function createHolidayAction(
       name,
       holidayDate,
     ]);
+
+    try {
+      const employeesResult = await db.query(
+        "SELECT name, email FROM employees WHERE email IS NOT NULL AND BTRIM(email) <> ''",
+      );
+      const icsContent = generateIcsContent({
+        title: name,
+        description: `Company holiday: ${name}`,
+        startDate: holidayDate,
+        endDate: holidayDate,
+      });
+      const safeName = name.replace(/[&<>\"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '\"': "&quot;",
+        "'": "&#39;",
+      })[character]!);
+      const dateLabel = format(holidayDate, "MMMM d, yyyy");
+
+      const notifications = await Promise.allSettled(
+        employeesResult.rows.map((employee: { name: string; email: string }) =>
+          sendEmail(
+            employee.email,
+            `Company Holiday: ${name}`,
+            `<p>Hello ${employee.name},</p><p>A company holiday has been added to the calendar:</p><p><strong>${safeName}</strong> — ${dateLabel}</p><p>Add it to your calendar using the attached invitation.</p>`,
+            [{
+              filename: "company-holiday.ics",
+              content: icsContent,
+              contentType: "text/calendar",
+            }],
+          ),
+        ),
+      );
+      const failedNotifications = notifications.filter((result) => result.status === "rejected").length;
+      if (failedNotifications > 0) {
+        console.error(`Failed to notify ${failedNotifications} employees about holiday: ${name}`);
+      }
+    } catch (notificationError) {
+      console.error("Holiday was created, but employee notifications failed:", notificationError);
+    }
+
     revalidatePath("/dashboard/calendar");
     return { success: true, message: `Created holiday "${name}".` };
   } catch (error) {

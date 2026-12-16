@@ -69,6 +69,7 @@ export function YearlyLeaveBalancesWidget({
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("all");
+  const [selectedLeaveType, setSelectedLeaveType] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [data, setData] = useState<EmployeeYearlyLeaveBalance[]>(initialData);
   const [isPending, startTransition] = useTransition();
@@ -88,6 +89,11 @@ export function YearlyLeaveBalancesWidget({
     });
     return Array.from(typeSet);
   }, [data]);
+
+  const visibleLeaveTypeNames = useMemo(
+    () => selectedLeaveType === "all" ? allLeaveTypeNames : allLeaveTypeNames.filter((name) => name === selectedLeaveType),
+    [allLeaveTypeNames, selectedLeaveType],
+  );
 
   const handleYearChange = (yearStr: string) => {
     const yearNum = Number(yearStr);
@@ -136,25 +142,26 @@ export function YearlyLeaveBalancesWidget({
     } = {};
 
     filteredEmployees.forEach((emp) => {
-      allocated += emp.totalAllocated;
-      used += emp.totalUsed;
-      pending += emp.totalPending;
-      available += emp.totalAvailable;
-
-      emp.balances.forEach((b) => {
-        if (!leaveTypeBreakdown[b.leaveTypeName]) {
-          leaveTypeBreakdown[b.leaveTypeName] = {
-            allocated: 0,
-            used: 0,
-            pending: 0,
-            available: 0,
-          };
-        }
-        leaveTypeBreakdown[b.leaveTypeName].allocated += b.allocatedDays;
-        leaveTypeBreakdown[b.leaveTypeName].used += b.usedDays;
-        leaveTypeBreakdown[b.leaveTypeName].pending += b.pendingDays;
-        leaveTypeBreakdown[b.leaveTypeName].available += b.availableDays;
-      });
+      emp.balances
+        .filter((b) => selectedLeaveType === "all" || b.leaveTypeName === selectedLeaveType)
+        .forEach((b) => {
+          allocated += b.allocatedDays;
+          used += b.usedDays;
+          pending += b.pendingDays;
+          available += b.availableDays;
+          if (!leaveTypeBreakdown[b.leaveTypeName]) {
+            leaveTypeBreakdown[b.leaveTypeName] = {
+              allocated: 0,
+              used: 0,
+              pending: 0,
+              available: 0,
+            };
+          }
+          leaveTypeBreakdown[b.leaveTypeName].allocated += b.allocatedDays;
+          leaveTypeBreakdown[b.leaveTypeName].used += b.usedDays;
+          leaveTypeBreakdown[b.leaveTypeName].pending += b.pendingDays;
+          leaveTypeBreakdown[b.leaveTypeName].available += b.availableDays;
+        });
     });
 
     return {
@@ -164,7 +171,7 @@ export function YearlyLeaveBalancesWidget({
       available,
       leaveTypeBreakdown,
     };
-  }, [filteredEmployees]);
+  }, [filteredEmployees, selectedLeaveType]);
 
   // Single focused employee if one selected
   const focusedEmployee = useMemo(() => {
@@ -190,20 +197,22 @@ export function YearlyLeaveBalancesWidget({
     const rows: string[][] = [];
 
     filteredEmployees.forEach((emp) => {
-      emp.balances.forEach((b) => {
-        rows.push([
-          `"${emp.employeeName}"`,
-          `"${emp.employeeEmail}"`,
-          `"${emp.departmentName}"`,
-          `"${emp.roleName}"`,
-          `"${selectedYear}"`,
-          `"${b.leaveTypeName}"`,
-          `"${b.allocatedDays}"`,
-          `"${b.usedDays}"`,
-          `"${b.pendingDays}"`,
-          `"${b.availableDays}"`,
-        ]);
-      });
+      emp.balances
+        .filter((b) => selectedLeaveType === "all" || b.leaveTypeName === selectedLeaveType)
+        .forEach((b) => {
+          rows.push([
+            `"${emp.employeeName}"`,
+            `"${emp.employeeEmail}"`,
+            `"${emp.departmentName}"`,
+            `"${emp.roleName}"`,
+            `"${selectedYear}"`,
+            `"${b.leaveTypeName}"`,
+            `"${b.allocatedDays}"`,
+            `"${b.usedDays}"`,
+            `"${b.pendingDays}"`,
+            `"${b.availableDays}"`,
+          ]);
+        });
     });
 
     const csvContent =
@@ -287,6 +296,20 @@ export function YearlyLeaveBalancesWidget({
                     >
                       {emp.employeeName} ({emp.departmentName})
                     </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {allLeaveTypeNames.length > 0 && (
+              <Select value={selectedLeaveType} onValueChange={setSelectedLeaveType}>
+                <SelectTrigger className="h-9 w-44 text-xs bg-white dark:bg-slate-950">
+                  <SelectValue placeholder="Select Leave Type" />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="all" className="text-xs font-semibold">All Leave Types</SelectItem>
+                  {allLeaveTypeNames.map((typeName) => (
+                    <SelectItem key={typeName} value={typeName} className="text-xs">{typeName}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -498,7 +521,7 @@ export function YearlyLeaveBalancesWidget({
                     <TableRow>
                       <TableHead className="w-[200px]">Employee</TableHead>
                       <TableHead>Department / Role</TableHead>
-                      {allLeaveTypeNames.map((typeName) => (
+                      {visibleLeaveTypeNames.map((typeName) => (
                         <TableHead key={typeName} className="text-center font-semibold">
                           {typeName} Available
                         </TableHead>
@@ -527,7 +550,7 @@ export function YearlyLeaveBalancesWidget({
                               <div>{emp.departmentName}</div>
                               <div className="text-muted-foreground">{emp.roleName}</div>
                             </TableCell>
-                            {allLeaveTypeNames.map((typeName) => {
+                            {visibleLeaveTypeNames.map((typeName) => {
                               const balanceItem = emp.balances.find((b) => b.leaveTypeName === typeName);
                               const available = balanceItem ? balanceItem.availableDays : 0;
                               const allocated = balanceItem ? balanceItem.allocatedDays : 0;
@@ -545,12 +568,16 @@ export function YearlyLeaveBalancesWidget({
                                 variant="outline"
                                 className={cn(
                                   "font-mono font-bold text-xs px-2.5 py-1",
-                                  emp.totalAvailable <= 3
+                                  emp.balances
+                                    .filter((b) => selectedLeaveType === "all" || b.leaveTypeName === selectedLeaveType)
+                                    .reduce((sum, b) => sum + b.availableDays, 0) <= 3
                                     ? "bg-rose-50 text-rose-700 border-rose-200"
                                     : "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 )}
                               >
-                                {emp.totalAvailable} Days Left
+                                {emp.balances
+                                  .filter((b) => selectedLeaveType === "all" || b.leaveTypeName === selectedLeaveType)
+                                  .reduce((sum, b) => sum + b.availableDays, 0)} Days Left
                               </Badge>
                             </TableCell>
                           </TableRow>
@@ -558,7 +585,7 @@ export function YearlyLeaveBalancesWidget({
                       })
                     ) : (
                       <TableRow>
-                        <TableCell colSpan={3 + allLeaveTypeNames.length} className="text-center py-8 text-muted-foreground">
+                        <TableCell colSpan={3 + visibleLeaveTypeNames.length} className="text-center py-8 text-muted-foreground">
                           No employee balances found for the selected filters.
                         </TableCell>
                       </TableRow>

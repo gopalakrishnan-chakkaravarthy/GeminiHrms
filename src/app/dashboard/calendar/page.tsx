@@ -24,11 +24,13 @@ export default async function CalendarPage() {
     userId = await getFallbackUserId();
   }
 
-  const [approvedLeaves, holidays, user] = await Promise.all([
+  const holidayYears = Array.from({ length: 6 }, (_, index) => currentYear + index);
+  const [approvedLeaves, holidayLists, user] = await Promise.all([
     getAllLeaveRequests("Approved"),
-    getHolidays(currentYear),
+    Promise.all(holidayYears.map((year) => getHolidays(year))),
     getAppUser(userId),
   ]);
+  const holidays = holidayLists.flat();
 
   const isAdmin = user?.roleName === "Administrator";
 
@@ -40,7 +42,7 @@ export default async function CalendarPage() {
             Company Calendar
           </h1>
           <p className="text-muted-foreground">
-            A yearly overview of holidays and approved employee leaves.
+            Browse company holidays and approved employee leaves, including upcoming years.
           </p>
         </div>
         {isAdmin && <CreateHolidayDialog />}
@@ -49,9 +51,9 @@ export default async function CalendarPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Calendar {currentYear}</CardTitle>
+            <CardTitle>Company Calendar</CardTitle>
             <CardDescription>
-              View all company events at a glance.
+              Use the calendar controls to browse dates across the upcoming years.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -67,7 +69,7 @@ export default async function CalendarPage() {
             <CardHeader>
               <CardTitle>Manage Holidays</CardTitle>
               <CardDescription>
-                Add or remove holidays for {currentYear}.
+                Add or remove holidays for this year and upcoming years.
               </CardDescription>
             </CardHeader>
             <CardContent>
