@@ -12,11 +12,9 @@ import {
 import {
   getLeaveRequestsForCurrentUser,
   getAppUser,
-  getDefaultScreenForUser,
   getLeaveTypes,
   getLeaveBalances,
   getYearlyLeaveBalances,
-  getFallbackUserId,
   getTodayAttendanceLog,
   getDepartments,
 } from "@/lib/data";
@@ -38,12 +36,7 @@ export default async function DashboardPage() {
   }
 
   if (!userId) {
-    userId = await getFallbackUserId();
-  }
-
-  const defaultScreen = await getDefaultScreenForUser(userId);
-  if (defaultScreen && defaultScreen !== "/dashboard") {
-    redirect(defaultScreen);
+    redirect('/login');
   }
 
   const appUser = await getAppUser(userId);

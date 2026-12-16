@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useEffect, useActionState, useTransition } from "react";
-import { format } from "date-fns";
-import type { DateRange } from "react-day-picker";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -23,18 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import {
   UserPlus,
-  Calendar as CalendarIcon,
   Loader2,
   Building2,
   CheckCircle2,
@@ -42,7 +34,7 @@ import {
 } from "lucide-react";
 import { createLeaveOnBehalfAction, type FormState } from "@/app/dashboard/admin/actions";
 import type { Employee, LeaveType } from "@/lib/data";
-import { cn, formatLocalDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 type CreateLeaveOnBehalfDialogProps = {
   employees: Employee[];
@@ -65,7 +57,8 @@ export function CreateLeaveOnBehalfDialog({
   const [selectedLeaveTypeId, setSelectedLeaveTypeId] = useState<string>("");
   const [statusOption, setStatusOption] = useState<string>("Approved");
   const [reason, setReason] = useState<string>("");
-  const [dateRange, setDateRange] = useState<DateRange | undefined>();
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
   const [isFirstDayHalf, setIsFirstDayHalf] = useState<boolean>(false);
   const [isLastDayHalf, setIsLastDayHalf] = useState<boolean>(false);
 
@@ -93,7 +86,8 @@ export function CreateLeaveOnBehalfDialog({
     setSelectedLeaveTypeId("");
     setStatusOption("Approved");
     setReason("");
-    setDateRange(undefined);
+    setStartDate("");
+    setEndDate("");
     setIsFirstDayHalf(false);
     setIsLastDayHalf(false);
   };
@@ -204,53 +198,29 @@ export function CreateLeaveOnBehalfDialog({
             <Label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
               Leave Date Range <span className="text-red-500">*</span>
             </Label>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  type="button"
-                  className={cn(
-                    "w-full justify-start text-left font-normal h-10 text-xs border-slate-200 dark:border-slate-800",
-                    !dateRange?.from && "text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4 text-emerald-600" />
-                  {dateRange?.from ? (
-                    dateRange.to ? (
-                      <>
-                        {formatLocalDate(dateRange.from, "MMM dd, yyyy")} -{" "}
-                        {formatLocalDate(dateRange.to, "MMM dd, yyyy")}
-                      </>
-                    ) : (
-                      formatLocalDate(dateRange.from, "MMM dd, yyyy")
-                    )
-                  ) : (
-                    <span>Pick leave start and end dates</span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  initialFocus
-                  mode="range"
-                  defaultMonth={dateRange?.from}
-                  selected={dateRange}
-                  onSelect={setDateRange}
-                  numberOfMonths={2}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Start Date</Label>
+                <Input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="h-9 text-xs"
                 />
-              </PopoverContent>
-            </Popover>
-
-            <input
-              type="hidden"
-              name="dates.from"
-              value={dateRange?.from ? formatLocalDate(dateRange.from, "yyyy-MM-dd") : ""}
-            />
-            <input
-              type="hidden"
-              name="dates.to"
-              value={dateRange?.to ? formatLocalDate(dateRange.to, "yyyy-MM-dd") : dateRange?.from ? formatLocalDate(dateRange.from, "yyyy-MM-dd") : ""}
-            />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">End Date</Label>
+                <Input
+                  type="date"
+                  value={endDate}
+                  min={startDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+            <input type="hidden" name="dates.from" value={startDate} />
+            <input type="hidden" name="dates.to" value={endDate || startDate} />
           </div>
 
           {/* HALF DAY OPTIONS */}
@@ -300,7 +270,7 @@ export function CreateLeaveOnBehalfDialog({
             </Button>
             <Button
               type="submit"
-              disabled={!selectedEmployeeId || !selectedLeaveTypeId || !dateRange?.from}
+              disabled={!selectedEmployeeId || !selectedLeaveTypeId || !startDate}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
             >
               Submit Leave Entry
