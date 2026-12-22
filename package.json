@@ -10,6 +10,8 @@
     "start": "node .next/standalone/server.js",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "node src/db/run-sql.js src/db/schema.sql",
+    "db:seed": "node src/db/run-sql.js src/db/seed.sql",
     "deploy": "npm run build && pm2 restart ecosystem.config.js --env production",
     "pm2:start": "pm2 start ecosystem.config.js --env production",
     "pm2:stop": "pm2 stop absence-ace",

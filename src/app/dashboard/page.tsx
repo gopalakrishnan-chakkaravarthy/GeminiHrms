@@ -23,7 +23,7 @@ import { getAuthenticatedUserId } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { runCarryForwardLogicForUser } from "./actions";
+import { CarryForwardRunner } from "@/components/app/carry-forward-runner";
 import { isPunchInEnabled } from "@/lib/feature-flags";
 
 export default async function DashboardPage() {
@@ -62,9 +62,6 @@ export default async function DashboardPage() {
         </Card>
       </div>
     );
-  } else {
-    // Run carry-forward logic if needed
-    await runCarryForwardLogicForUser(userId);
   }
 
   const currentYear = new Date().getFullYear();
@@ -82,6 +79,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <CarryForwardRunner />
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight font-headline">
