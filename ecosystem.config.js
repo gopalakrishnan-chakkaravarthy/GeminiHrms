@@ -2,7 +2,7 @@ module.exports = {
   apps: [
     {
       name: 'absence-ace',
-      script: './server.js',
+      script: './.next/standalone/server.js',
       instances: 1,
       exec_mode: 'fork',
       watch: false,

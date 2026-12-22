@@ -371,7 +371,6 @@ export async function getLeaveBalances(
 
   noStore();
   try {
-    await ensureLeaveBalanceYearSchema();
     const currentYear = new Date().getFullYear();
     const data = await db.query(
       `SELECT lt.name as "leaveType",
@@ -579,7 +578,6 @@ export async function getRoles(): Promise<Role[]> {
 }
 
 export async function getDepartments(): Promise<Department[]> {
-  await ensureAttendanceTablesExist();
   if (!db) {
     console.warn("DATABASE NOT CONFIGURED: Using mock data for getDepartments");
     return toPlain(mock.allDepartments);
@@ -1415,7 +1413,6 @@ export async function getYearlyLeaveBalances(options?: {
 
   noStore();
   try {
-    await ensureLeaveBalanceYearSchema();
     let whereConditions: string[] = [];
     let queryParams: any[] = [targetYear];
 
@@ -1600,7 +1597,6 @@ export async function getDepartmentById(id: string): Promise<Department | null> 
 }
 
 export async function getTodayAttendanceLog(employeeId: string): Promise<AttendanceLog | null> {
-  await ensureAttendanceTablesExist();
   const todayStr = new Date().toISOString().split("T")[0];
 
   let log: AttendanceLog | null = null;
@@ -1682,7 +1678,6 @@ export async function getTodayAttendanceLog(employeeId: string): Promise<Attenda
 }
 
 export async function getAllAttendanceLogs(): Promise<AttendanceLog[]> {
-  await ensureAttendanceTablesExist();
   if (!db) {
     return toPlain(mock.allAttendanceLogs);
   }
